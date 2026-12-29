@@ -311,7 +311,9 @@ function provincias(){
 $('prov').onchange=e=>{eligeProv(e.target.value);pinta()};
 // Huerto virtual: perspectiva 3D en canvas 2D. Clima tipico de la estacion y cultivos de temporada.
 const HUERTO=(()=>{
-const cv=$('huerto'),g=cv.getContext('2d');
+const cv=$('huerto'),lienzoBase=cv.getContext('2d');
+let g=lienzoBase;
+const capa=document.createElement('canvas'),capaG=capa.getContext('2d');
 const quieto=matchMedia('(prefers-reduced-motion:reduce)');
 const ARBOL={Aguacate:'#35502a',Albaricoque:'#F4A53A',Caqui:'#EE7B1D',Castaña:'#7A4A22',Cereza:'#C4132F',Chirimoya:'#9BBF5A',Ciruela:'#7B2457',Granada:'#C22E33',Higo:'#6A3566',Breva:'#4F3A63',Limón:'#F7DA2B',Mandarina:'#F68B12',Mango:'#F09A2A',Manzana:'#D0342C',Melocotón:'#F3975A',Membrillo:'#E9C43A',Naranja:'#F57C00',Nectarina:'#DF4B31',Níspero:'#F2AE36',Paraguaya:'#EE8D6B',Pera:'#C3C944',Pomelo:'#F6A06A'};
 const PERENNE=['Naranja','Mandarina','Limón','Pomelo','Aguacate','Chirimoya','Mango','Níspero'];
@@ -386,7 +388,7 @@ function pintaCultivo(nombre,semilla){
 
 function nuevaPart(p,arriba){p.x=(Math.random()-.5)*14;p.z=2.6+Math.random()*11;p.y=arriba?4.5+Math.random():Math.random()*5;p.f=Math.random()*6.3}
 
-function mide(){const r=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr}
+function mide(){const r=cv.getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=capa.width=W*dpr;cv.height=capa.height=H*dpr}
 
 const F=()=>Math.min(Math.max(340,Math.min(W*1.15,470)),H*.62),camH=3.6;
 function pr(x,y,z,c){const f=F();return[W/2+(x-c*Math.min(1,8/z))*f/z,H*.33+(camH-y)*f/z,f/z]}
@@ -415,8 +417,9 @@ function dibuja(t){
  // nubes
  if(est!=='ver'){g.fillStyle=noche?'rgba(150,165,195,.3)':est==='oto'?'rgba(255,240,225,.75)':'rgba(255,255,255,.85)';
   [[.1,.42,1],[.55,.3,.8],[.85,.6,.65]].forEach(([px,py,k],i)=>{const x=((px*W+(quieto.matches?0:s*(5+i*2)))%(W+160))-80,y=hz*py+40;g.beginPath();for(const[a,b,r]of[[-30,4,18],[-6,-8,26],[22,0,22],[44,8,14]]){g.moveTo(x+a*k+r*k,y+b*k);g.arc(x+a*k,y+b*k,r*k,0,7)}g.fill()})}
+ if(noche){g=capaG;g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H)}
  montes(hz+2,H*.13,E.monte[0],1.3+c*.03,est==='inv');montes(hz+4,H*.065,E.monte[1],4+c*.06,false);
- d=g.createLinearGradient(0,hz,0,H);d.addColorStop(0,E.suelo[0]);d.addColorStop(1,E.suelo[1]);g.fillStyle=d;g.fillRect(0,hz,W,H-hz);
+ d=g.createLinearGradient(0,hz,0,H);d.addColorStop(0,E.monte[1]);d.addColorStop(.16,E.suelo[0]);d.addColorStop(1,E.suelo[1]);g.fillStyle=d;g.fillRect(0,hz,W,H-hz);
  const libres=[],carteles=[];
  // arboles, del fondo hacia delante
  for(const a of arboles){const[px,py,k]=pr(a.x,0,a.z,c),w=4*k*a.e,h=4.4*k*a.e;
@@ -431,8 +434,10 @@ function dibuja(t){
   for(let x=-11+su.d;x<=11;x+=1.15){const[px,py,k]=pr(x,0,su.z,c);if(px<-k||px>W+k)continue;
    const v=quieto.matches?0:Math.sin(s*1.6+x*2+su.z)*.035;g.save();g.translate(px,py);g.transform(1,0,v,1,0,0);g.drawImage(su.img,-k/2,-k*.94,k,k);g.restore();
    zonas.push({x:px-k*.4,y:py-k*.8,w:k*.8,h:k*.85,p:su.p})}}
+ if(noche){g.globalCompositeOperation='source-atop';g.fillStyle='rgba(8,16,42,.36)';g.fillRect(0,0,W,H);g.globalCompositeOperation='source-over';
+  g=lienzoBase;g.drawImage(capa,0,0,W,H)}
  // carteles: delante primero para que no los tape nada
- [...surcos].reverse().forEach((su,i)=>{if(su.p){const[,py,k]=pr(0,0,su.z,c);etiqueta(su,W*[.26,.72,.34,.7,.3][i%5],py-k*.55,libres)}});
+ surcos.filter(s=>!s.relleno).reverse().forEach((su,i)=>{if(su.p){const[,py,k]=pr(0,0,su.z,c);etiqueta(su,W*[.26,.72,.34,.7,.3][i%5],py-k*.55,libres)}});
  carteles.reverse().forEach(([a,px,py])=>etiqueta(a,px,py,libres));
  // clima
  for(const p of parts){const caida={nieve:.5,petalo:.35,polen:-.05,hoja:.6,lluvia:6}[E.part];
@@ -442,7 +447,6 @@ function dibuja(t){
   else if(E.part==='polen'){g.fillStyle=noche?`rgba(215,255,120,${.4+.6*Math.abs(Math.sin(s*2+p.f))})`:'rgba(255,240,170,.8)';g.beginPath();g.arc(px,py,Math.max(1.2,k*.022),0,7);g.fill()}
   else{g.fillStyle=E.part==='petalo'?'#FBD3DF':p.f>3?'#D9772B':'#A9442A';g.save();g.translate(px,py);g.rotate(p.f+s*1.5);g.beginPath();g.ellipse(0,0,k*(E.part==='hoja'?.09:.05),k*(E.part==='hoja'?.045:.03),0,0,7);g.fill();g.restore()}}
  if(est==='oto'){g.strokeStyle='rgba(215,230,255,.35)';g.lineWidth=1;g.beginPath();const r=azar(11);for(let i=0;i<70;i++){const x=r()*W,y=(r()*H+(quieto.matches?0:s*420))%H;g.moveTo(x,y);g.lineTo(x-3,y+12)}g.stroke()}
- if(noche){g.fillStyle='rgba(8,16,42,.28)';g.fillRect(0,hz,W,H-hz)}
 }
 
 let ultimo=0,pendiente=0;
@@ -469,6 +473,7 @@ return{
   const sitios=[[-3.2,14,.85],[3.3,14.5,.85],[0,16,.85],[-6.2,18,.85],[6.3,18.5,.85]];
   arboles=sitios.map(([x,z,e],i)=>{const p=fr[i];return{x,z,e,p,img:pintaArbol(p&&p.n,97+i*31),...(p?o.info(p):{})}}).sort((a,b)=>b.z-a.z);
   surcos=[5.8,7,8.4,10,11.8].map((z,i)=>{const p=cu[i];return{z,p,d:(i*.37)%1,img:p?pintaCultivo(p.n,13+i*7):null,...(p?o.info(p):{})}}).sort((a,b)=>b.z-a.z);
+  [4.85,4.05,3.4].forEach((z,i)=>{const su=surcos.filter(s=>s.img);if(su.length)surcos.push({z,d:(i*.53+.2)%1,img:su[(su.length-1-i+su.length)%su.length].img,p:su[(su.length-1-i+su.length)%su.length].p,relleno:true})});
   parts=Array.from({length:EST[est].n},()=>{const p={};nuevaPart(p,false);return p});
   cv.setAttribute('aria-label',o.alt+': '+[...fr,...cu].map(p=>o.info(p).txt).join(', '));
   dibuja(ultimo);pide();
